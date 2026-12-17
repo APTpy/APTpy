@@ -75,8 +75,8 @@ interpreter requirements. Developer ID signing/notarization is not claimed.
 ## Source and downloads
 
 Repository: [APTpy/APTpy](https://github.com/APTpy/APTpy).
-Application archives belong in [GitHub Releases](https://github.com/APTpy/APTpy/releases).
-A prepared V1.0.80 ZIP remains local until attached to a published release.
+Download the app ZIP and checksum from the
+[V1.0.80 release](https://github.com/APTpy/APTpy/releases/tag/v1.0.80).
 The automatic GitHub source ZIP is not the app download.
 
 ```text

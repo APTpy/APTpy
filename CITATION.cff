@@ -3,6 +3,7 @@ message: "If you use APTpy, please cite the toolbox release used and cite APAV s
 type: software
 title: "APTpy: A Graphical Python Toolbox for Atom-Probe Tomography Data Analysis"
 version: "1.0.80"
+date-released: "2026-12-17"
 repository-code: "https://github.com/APTpy/APTpy"
 authors:
   - family-names: "Aliabad"
