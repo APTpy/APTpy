@@ -12,9 +12,9 @@ button,#open{font-family:var(--apt-font);font-size:13px;font-weight:400;line-hei
 input:not([type=checkbox]),select{line-height:19.5px;padding:3px 8px;min-height:28px}
 #status,#hint,#file,td{font-family:var(--apt-font);font-size:13px}
 th{font-family:var(--apt-font);font-size:13px;font-weight:700}
-#output-folder-name{overflow-wrap:anywhere;word-break:break-word;min-width:0;flex:1}#file{overflow-wrap:anywhere}</style></head><body><header><h1>APTpy — Range File maker</h1></header><main><div class="project-actions"><button id="open">📂 Load project</button><span id="status" role="status">Ranges save automatically.</span></div><p id="recovery" style="color:#086e79"></p><div id="file" hidden></div><section class="panel"><div class="toolbar"><select id="mode"><option value="range">Draw / edit ranges</option><option value="pan">Pan spectrum</option></select><span id="mode-state" class="muted">Hold Shift + drag to pan</span><button id="reset">Fit spectrum</button><button id="focus">Zoom to selected range</button><label><input type="checkbox" id="log" checked="" data-has-listeners="true"> Log counts</label><label><input type="checkbox" id="labels" checked="" data-has-listeners="true"> Candidate labels</label><span class="muted">Scroll to zoom · double-click a range to focus</span></div><canvas id="plot" width="2860" height="980" style="cursor: crosshair;"></canvas><div id="hint">Drag across a peak to create a range. Hover over either range edge, then drag to resize. Click a shaded range to inspect its ions. Hold Shift to pan.</div></section><div class="layout"><section class="panel"><h2>Peak ranges <span id="count" class="muted">0</span></h2><div style="max-height:360px;overflow:auto"><table><thead><tr><th>Range</th><th>Lower</th><th>Upper</th><th>Shared-ion assignment</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" hidden="">No ranges yet</div></div></section><section class="panel"><h2>Selected range</h2><div id="details" class="muted">Select a range on the plot or in the table.</div><div id="editor" hidden><div class="bounds"><label>Lower (Da/e)<input id="lower" type="number" step="0.001" min="0" data-has-listeners="true"></label><label>Upper (Da/e)<input id="upper" type="number" step="0.001" min="0" data-has-listeners="true"></label></div><p class="muted">Candidates inside these boundaries. Each selected ion is recorded with weight 1.</p><div id="ions"></div><button id="delete" class="danger">Delete range</button></div><div id="error"></div><button id="pending" style="display: none;">Retry saving</button></section></div></main><script>
+#output-folder-name{overflow-wrap:anywhere;word-break:break-word;min-width:0;flex:1}.background-legend{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:7px 0;color:#586e7f}.background-legend i{display:inline-block;width:25px;border-top:3px solid;margin-right:6px;vertical-align:middle}.background-legend .general{border-color:#ce651f}.background-legend .local{border-color:#3578cf}#background-feedback{color:#586e7f}#background-feedback.warning{color:#a45a11}#file{overflow-wrap:anywhere}</style></head><body><header><h1>APTpy — Range File maker</h1></header><main><div class="project-actions"><button id="open">📂 Load project</button><span id="status" role="status">Ranges save automatically.</span></div><p id="recovery" style="color:#086e79"></p><div id="file" hidden></div><section class="panel"><div class="toolbar"><select id="mode"><option value="range">Draw / edit ranges</option><option value="pan">Pan spectrum</option></select><span id="mode-state" class="muted">Hold Shift + drag to pan</span><button id="reset">Fit spectrum</button><button id="focus">Zoom to selected range</button><button id="show-background" disabled>Show saved background</button><label><input type="checkbox" id="log" checked="" data-has-listeners="true"> Log counts</label><label><input type="checkbox" id="labels" checked="" data-has-listeners="true"> Candidate labels</label><span class="muted">Scroll to zoom · double-click a range to focus</span></div><div class="background-legend" id="background-legend" hidden><span><i class="general"></i>General background</span><span><i class="local"></i>Final background in locally corrected ranges</span></div><div id="background-feedback" role="status"></div><canvas id="plot" width="2860" height="980" style="cursor: crosshair;"></canvas><div id="hint">Drag across a peak to create a range. Hover over either range edge, then drag to resize. Click a shaded range to inspect its ions. Hold Shift to pan.</div></section><div class="layout"><section class="panel"><h2>Peak ranges <span id="count" class="muted">0</span></h2><div style="max-height:360px;overflow:auto"><table><thead><tr><th>Range</th><th>Lower</th><th>Upper</th><th>Shared-ion assignment</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" hidden="">No ranges yet</div></div></section><section class="panel"><h2>Selected range</h2><div id="details" class="muted">Select a range on the plot or in the table.</div><div id="editor" hidden><div class="bounds"><label>Lower (Da/e)<input id="lower" type="number" step="0.001" min="0" data-has-listeners="true"></label><label>Upper (Da/e)<input id="upper" type="number" step="0.001" min="0" data-has-listeners="true"></label></div><p class="muted">Candidates inside these boundaries. Each selected ion is recorded with weight 1.</p><div id="ions"></div><button id="delete" class="danger">Delete range</button></div><div id="error"></div><button id="pending" style="display: none;">Retry saving</button></section></div></main><script>
 const $=id=>document.getElementById(id), c=$('plot'),ctx=c.getContext('2d');
-let project=null,ranges=[],candidates=[],selected=null,view=[0,100],drag=null,dirty=false,saving=false,timer=null,opened=false,shiftHeld=false;
+let project=null,ranges=[],candidates=[],selected=null,view=[0,100],drag=null,dirty=false,saving=false,timer=null,opened=false,shiftHeld=false,candidateRevision=null,refreshing=false,unknownMarkers=[],backgroundOverlay=null;
 const margin={l:65,r:24,t:42,b:46};let w,h;
 function escapeHTML(s){return String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));}
 async function api(path,body){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Editor-Token':'__TOKEN__'},body:JSON.stringify(body)});let d=await r.json();if(!r.ok)throw Error(d.error);return d;}
@@ -22,25 +22,78 @@ function err(e){$('error').textContent=e?.message||'';}
 function current(){return ranges.find(r=>r.id===selected)}
 function ionId(i){return JSON.stringify([i.ion_key,i.isotopes,i.charge,i.exact_mz])}
 function inside(r,i){return i.exact_mz>=r.lower_mz&&i.exact_mz<=r.upper_mz}
+function candidateLines(ions){
+ const lines=[];
+ for(const ion of ions||[])for(const iso of ion.isotopes||[])
+  lines.push({ion_key:ion.key,ion_label:ion.label,formula:ion.formula,
+              charge:iso.charge||ion.charge,isotopes:iso.isotopes,exact_mz:iso.exact_mz});
+ return lines;
+}
 function syncChoices(r){
  const legacy=new Set((r.ions||[]).filter(i=>i.selected!==false).map(ionId));
  const hadChoices=Array.isArray(r.ion_candidates);
- const stored=new Map((r.ion_candidates||[]).map(i=>[ionId(i),{...i,selected:i.selected===true}]));
- for(const ion of [...candidates.filter(i=>inside(r,i)),...(r.ions||[])]){
-  const id=ionId(ion);if(!stored.has(id))stored.set(id,{...ion,selected:hadChoices?r.assignment_mode!=='manual':legacy.has(id)||(!r.assignment_mode&&!(r.ions||[]).length)||r.assignment_mode==='automatic'});
- }
- r.ion_candidates=[...stored.values()].map(i=>({...i,in_range:inside(r,i)}));
- r.ions=r.ion_candidates.filter(i=>i.selected&&i.in_range).map(({selected,in_range,...i})=>({...i,weight:1}));
+ const stored=new Map((r.ion_candidates||[]).map(i=>[ionId(i),i]));
+ const chemicalId=i=>JSON.stringify([i.formula,i.isotopes,i.charge,i.exact_mz]);
+ const byChemistry=new Map((r.ion_candidates||[]).map(i=>[chemicalId(i),i]));
+ // Preserve manual choices when migrating older position-based formula keys.
+ // Rebuild from the current shared candidate list. Keep choices for ions
+ // that still exist, and remove assignments for deleted ion families.
+ r.ion_candidates=candidates.filter(i=>inside(r,i)).map(ion=>{
+  const old=stored.get(ionId(ion))||byChemistry.get(chemicalId(ion));
+  const selected=old?old.selected===true:
+    hadChoices?r.assignment_mode!=='manual':
+    legacy.has(ionId(ion))||(!r.assignment_mode&&!(r.ions||[]).length)||r.assignment_mode==='automatic';
+  return {...ion,selected,in_range:true};
+ });
+ r.ions=r.ion_candidates.filter(i=>i.selected).map(({selected,in_range,...i})=>({...i,weight:1}));
  report(r);
 }
 function matches(r){return (r.ion_candidates||[]).filter(i=>inside(r,i))}
 function assign(r){syncChoices(r)}
 function report(r){r.assignment=r.ions.length?r.ions.map(i=>`${i.isotopes} (${i.ion_label}):1`).join(' '):'Unassigned';}
-function changed(){dirty=true;$('status').textContent='Unsaved changes…';clearTimeout(timer);timer=setTimeout(save,180);render();}
-async function save(){if(saving||!dirty)return;saving=true;dirty=false;$('status').textContent='Saving…';let snapshot=JSON.parse(JSON.stringify(ranges));try{await api('/save',{ranges:snapshot});$('status').textContent=dirty?'Saving latest changes…':'✓ All changes saved';err(null);$('pending').style.display='none'}catch(e){dirty=true;err(e);$('status').textContent='Save failed — ranges remain in this window';$('pending').style.display='inline-block';saving=false;return} saving=false;if(dirty)save();}
+function changed(){if(backgroundOverlay){$('background-feedback').className='warning';$('background-feedback').textContent='Saved background curves stay in place while ranges change. Check local target boundaries before recalculating.'}dirty=true;$('status').textContent='Unsaved changes…';clearTimeout(timer);timer=setTimeout(save,180);render();}
+async function save(){if(saving||!dirty)return;saving=true;dirty=false;$('status').textContent='Saving…';let snapshot=JSON.parse(JSON.stringify(ranges));try{await api('/save',{ranges:snapshot});$('status').textContent=dirty?'Saving latest changes…':'✓ All changes saved';err(null);$('pending').style.display='none'}catch(e){dirty=true;err(e);$('status').textContent='Save failed — ranges remain in this window';$('pending').style.display='inline-block';saving=false;return} saving=false;if(backgroundOverlay&&!dirty)refreshVisibleBackground();if(dirty)save();}
 $('pending').onclick=save;
-async function openProject(path){if(saving){err(Error('Wait for the current save to finish.'));return}if(dirty){await save();if(dirty)return}try{let d=await api('/open',path?{path}:{} );if(d.cancelled)return;project=d.project;ranges=project.range_editor?.ranges||[];selected=null;candidates=[];for(const ion of project.selected_ions||[])for(const iso of ion.isotopes||[])candidates.push({ion_key:ion.key,ion_label:ion.label,formula:ion.formula,charge:iso.charge||ion.charge,isotopes:iso.isotopes,exact_mz:iso.exact_mz});for(const r of ranges)syncChoices(r);$('file').textContent='Project file: '+d.path;$('file').hidden=false;$('recovery').textContent=d.notice||'';$('status').textContent='Project loaded · automatic saving ready';opened=true;view=[project.spectrum_cache.mass[0],project.spectrum_cache.mass.at(-1)];$('log').checked=project.y_scale!=='linear';err(null);render()}catch(e){err(e)}};
+async function openProject(path){if(saving){err(Error('Wait for the current save to finish.'));return}if(dirty){await save();if(dirty)return}try{let d=await api('/open',path?{path}:{} );if(d.cancelled)return;project=d.project;ranges=project.range_editor?.ranges||[];selected=null;candidateRevision=d.candidate_revision;candidates=candidateLines(project.selected_ions);unknownMarkers=project.unknown_peak_positions||[];for(const r of ranges)syncChoices(r);$('file').textContent='Project file: '+d.path;$('file').hidden=false;$('recovery').textContent=d.notice||'';$('status').textContent='Project loaded · automatic saving ready';opened=true;backgroundOverlay=null;$('show-background').disabled=false;$('show-background').textContent='Show saved background';$('background-legend').hidden=true;$('background-feedback').textContent='';view=[project.spectrum_cache.mass[0],project.spectrum_cache.mass.at(-1)];$('log').checked=project.y_scale!=='linear';err(null);render();if(d.pending_recovered){dirty=true;await save()}}catch(e){err(e)}};
 $('open').onclick=()=>openProject();
+async function showSavedBackground(){
+ if(!opened)return;
+ if(backgroundOverlay){backgroundOverlay=null;$('show-background').textContent='Show saved background';$('background-legend').hidden=true;$('background-feedback').textContent='';draw();return}
+ if(saving||dirty){$('background-feedback').textContent='Saving ranges first…';if(dirty)await save();if(saving||dirty){$('background-feedback').textContent='Save ranges before showing background.';return}}
+ try{
+  const d=await api('/background_overlay',{});
+  if(d.general.length!==project.spectrum_cache.mass.length||d.final.length!==d.general.length)throw Error('Saved background does not match the displayed spectrum. Reload the project.');
+  backgroundOverlay=d;$('show-background').textContent='Hide background';$('background-legend').hidden=false;
+  backgroundMessage(d);draw();
+ }catch(e){backgroundOverlay=null;$('show-background').textContent='Show saved background';$('background-legend').hidden=true;$('background-feedback').className='warning';$('background-feedback').textContent=e.message;draw()}
+}
+$('show-background').onclick=showSavedBackground;
+function backgroundMessage(d){const warning=(d.warnings||[]).join(' ');$('background-feedback').className=warning?'warning':'';$('background-feedback').textContent=(d.local_count?'Showing saved general and '+d.local_count+' local correction(s).':'Showing saved general background. No local corrections are saved.')+(warning?' '+warning:'')}
+async function refreshVisibleBackground(){if(!backgroundOverlay||saving||dirty||!opened)return;try{const d=await api('/background_overlay',{});backgroundOverlay=d;backgroundMessage(d);draw()}catch(e){backgroundOverlay=null;$('show-background').textContent='Show saved background';$('background-legend').hidden=true;$('background-feedback').className='warning';$('background-feedback').textContent=e.message;draw()}}
+window.addEventListener('focus',refreshVisibleBackground);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleBackground()});
+
+async function refreshCandidates(){
+ if(!opened||saving||dirty||drag||refreshing)return;
+ refreshing=true;
+ try{
+  const d=await api('/refresh',{candidate_revision:candidateRevision});
+  if(!d.changed)return;
+  // A range edit begun during the request is saved before the next refresh.
+  if(saving||dirty||drag)return;
+  const before=JSON.stringify(ranges);
+  project.selected_ions=d.selected_ions;
+  candidates=candidateLines(d.selected_ions);
+  unknownMarkers=d.unknown_peak_positions||[];
+  project.unknown_peak_positions=unknownMarkers;
+  candidateRevision=d.candidate_revision;
+  for(const r of ranges)syncChoices(r);
+  if(JSON.stringify(ranges)!==before)changed();
+  else{$('status').textContent='✓ Candidate changes updated';render()}
+  err(null);
+ }catch(e){err(e)}finally{refreshing=false}
+}
+setInterval(refreshCandidates,1500);
 function resize(){let rect=c.getBoundingClientRect();w=rect.width;h=rect.height;c.width=w*devicePixelRatio;c.height=h*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);draw()}
 const px=x=>margin.l+(x-view[0])/(view[1]-view[0])*(w-margin.l-margin.r), mz=x=>view[0]+(x-margin.l)/(w-margin.l-margin.r)*(view[1]-view[0]);
 function draw(){if(!w)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);if(!project){ctx.fillStyle='#738593';ctx.font='13px system-ui, -apple-system, sans-serif';ctx.fillText('Open an APT project to view its mass spectrum',margin.l,h/2);return}
@@ -48,7 +101,16 @@ function draw(){if(!w)return;ctx.clearRect(0,0,w,h);ctx.fillStyle='#fff';ctx.fil
  ctx.font='12px "Open Sans", verdana, arial, sans-serif';ctx.lineWidth=1;for(let j=0;j<=5;j++){let y=h-margin.b-j/5*(h-margin.b-margin.t);ctx.strokeStyle='#e8eef3';ctx.beginPath();ctx.moveTo(margin.l,y);ctx.lineTo(w-margin.r,y);ctx.stroke();ctx.fillStyle='#637887';ctx.textAlign='right';let val=log?10**(max*j/5)-1:max*j/5;ctx.fillText(val>=1000?val.toExponential(1):val.toFixed(0),margin.l-8,y+4)}
  ctx.save();ctx.beginPath();ctx.rect(margin.l,margin.t,w-margin.l-margin.r,h-margin.t-margin.b);ctx.clip();for(let r of ranges){let a=px(r.lower_mz),b=px(r.upper_mz);ctx.fillStyle=r.id===selected?'#159eae40':'#e9b75a35';ctx.fillRect(a,margin.t,b-a,h-margin.b-margin.t);ctx.strokeStyle=r.id===selected?'#087f90':'#c49436';ctx.lineWidth=r.id===selected?2:1;for(let x of[a,b]){ctx.beginPath();ctx.moveTo(x,margin.t);ctx.lineTo(x,h-margin.b);ctx.stroke()}}
  ctx.strokeStyle='#243c58';ctx.lineWidth=1;ctx.beginPath();let started=false;for(let i=0;i<s.mass.length;i++){if(s.mass[i]<view[0]-(view[1]-view[0])/100||s.mass[i]>view[1]+(view[1]-view[0])/100)continue;let x=px(s.mass[i]),y=py(s.counts[i]);if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y)}ctx.stroke();
+ if(backgroundOverlay){
+  const line=(values,color,accept)=>{ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let active=false;for(let i=0;i<s.mass.length;i++){const m=s.mass[i],v=Number(values[i]);if(m<view[0]||m>view[1]||!accept(m)||!Number.isFinite(v)||(log&&v<=0)){active=false;continue}if(active)ctx.lineTo(px(m),py(v));else{ctx.moveTo(px(m),py(v));active=true}}ctx.stroke()};
+  line(backgroundOverlay.general,'#ce651f',()=>true);
+  line(backgroundOverlay.final,'#3578cf',m=>(backgroundOverlay.local_windows||[]).some(t=>m>=t.lower_mz&&m<t.upper_mz));
+ }
  let visible=candidates.filter(i=>i.exact_mz>=view[0]&&i.exact_mz<=view[1]);ctx.font='10px "Open Sans", verdana, arial, sans-serif';let labelEnds=[-Infinity,-Infinity,-Infinity,-Infinity];visible.sort((a,b)=>a.exact_mz-b.exact_mz).forEach((i,k)=>{let x=px(i.exact_mz);ctx.strokeStyle='#cb567270';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(x,margin.t);ctx.lineTo(x,h-margin.b);ctx.stroke();ctx.setLineDash([]);if($('labels').checked){let text=i.isotopes+' '+i.ion_label,row=labelEnds.findIndex(end=>end<x);if(row>=0){labelEnds[row]=x+ctx.measureText(text).width+12;ctx.save();ctx.translate(x+3,margin.t+12+row*15);ctx.fillStyle='#a23c5a';ctx.textAlign='left';ctx.fillText(text,0,0);ctx.restore()}}});
+ for(const marker of unknownMarkers){if(marker.exact_mz<view[0]||marker.exact_mz>view[1])continue;
+  const x=px(marker.exact_mz);ctx.strokeStyle='#596873b0';ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(x,margin.t);ctx.lineTo(x,h-margin.b);ctx.stroke();ctx.setLineDash([]);
+  if($('labels').checked){ctx.fillStyle='#596873';ctx.fillText(String(marker.label||'Unknown'),x+3,margin.t+72)}
+ }
  if(drag?.kind==='new'){ctx.fillStyle='#159eae40';let a=px(drag.start),b=px(drag.now);ctx.fillRect(Math.min(a,b),margin.t,Math.abs(b-a),h-margin.b-margin.t)}ctx.restore();
  ctx.textAlign='center';ctx.font='12px "Open Sans", verdana, arial, sans-serif';ctx.fillStyle='#637887';for(let j=0;j<=10;j++){let x=margin.l+j/10*(w-margin.l-margin.r);ctx.fillText((view[0]+j/10*(view[1]-view[0])).toFixed(view[1]-view[0]<3?3:1),x,h-margin.b+21)}ctx.font='14px "Open Sans", verdana, arial, sans-serif';ctx.fillText('Mass-to-charge ratio (Da/e)',w/2,h-8);ctx.save();ctx.translate(14,h/2);ctx.rotate(-Math.PI/2);ctx.fillText(log?'Counts (log scale)':'Counts',0,0);ctx.restore();}
 function render(){draw();$('count').textContent=ranges.length;$('empty').hidden=!!ranges.length;$('rows').innerHTML=[...ranges].sort((a,b)=>a.lower_mz-b.lower_mz).map((r,i)=>`<tr data-id="${escapeHTML(r.id)}" class="${r.id===selected?'selected':''}"><td>${i+1}</td><td>${r.lower_mz.toFixed(4)}</td><td>${r.upper_mz.toFixed(4)}</td><td>${escapeHTML(r.assignment||'Unassigned')}</td></tr>`).join('');let r=current();$('details').hidden=!!r;$('editor').hidden=!r;if(!r)return;$('lower').value=r.lower_mz.toFixed(5);$('upper').value=r.upper_mz.toFixed(5);let options=matches(r);$('ions').innerHTML=options.length?options.map((i,k)=>`<label><input type="checkbox" data-index="${k}" ${i.selected?'checked':''}> ${escapeHTML(i.isotopes)} · ${escapeHTML(i.ion_label)} <span class="muted">${i.exact_mz.toFixed(5)}</span></label>`).join(''):'No candidate lines within this range.';}

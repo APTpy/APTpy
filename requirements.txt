@@ -1,6 +1,8 @@
 # Direct dependencies inferred from the supplied sources.
-# Versions are not pinned: this is not a tested environment lockfile.
-apav
+# APAV is fixed to the API used by the background adapter.
+# Other versions are unpinned; this is not an environment lockfile.
+apav==1.4.0
+lmfit
 numpy
 pandas
 scipy

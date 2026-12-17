@@ -2,81 +2,59 @@
 
 ![APTpy logo](assets/aptpy-logo.png)
 
-**A graphical Python toolbox for atom-probe tomography data analysis.**
+**A graphical Python toolbox for atom-probe tomography data analysis — V1.0.80.**
 
-APTpy brings candidate-ion exploration, mass-spectrum ranging, and isotope-overlap
-analysis into a common desktop interface. The project aims to make APT analysis
-more accessible and systematic, with graphical tools that help researchers inspect
-their data, record their decisions, and export results without writing analysis
-code for routine tasks.
+APTpy combines candidate exploration, ranging, background modelling, isotope-overlap
+analysis, and visualization of reconstructed atomic positions in a common macOS
+interface. Developed by **Roohallah Surki Aliabad**, it is an independent companion
+project built on [APAV](https://gitlab.com/jesseds/apav).
 
-The integrated application is **APTpy V1.0.0**. This version number belongs to the
-main toolbox; individual modules can have their own version numbers.
+The original scientific focus is Fe–C–Mn–Al–Si-based alloys and related advanced
+high-strength steels. The wider aim is accessible, systematic APT analysis without
+writing code for routine tasks.
 
-## Tools included
+## Working tools
 
-| Tool | Purpose |
+| Tool | Available in V1.0.80 |
 | --- | --- |
-| Candidate List Maker / Spectrum Analyser | Explore atomic and molecular ions, isotope fingerprints, experimental spectra, and candidate assignments. |
-| Range File Maker | Create and edit integration ranges, select candidate assignments, and export range files. |
-| Isotope Deconvolution | Fit isotope-constrained mixtures across ranges, inspect overlapping candidates, and export analysis and composition tables. |
+| Candidate List Maker | Literature-informed atomic/molecular ions, isotope fingerprints, spectrum overlays, manual/unknown peak review, saving, and user-reviewed mass-axis calibration. |
+| Range File Maker | Integration windows, checked candidate assignments, shared/unassigned ranges, and RRNG/RNG export. |
+| Add Background | General power-law, exponential, or constant background; local shifted power-law, exponential, constant, linear, or manually specified total background. |
+| Isotope Deconvolution | Exact EPOS integration with saved background, multiple fitting approaches, conditional intervals, composition tables, and per-method saved results. |
+| 3D Atomic Reconstruction | Existing EPOS coordinates, up to 16 comparison views, concentration grids, saved-share/local overlap assignments, and HTML/view-setting exports. |
 
-The candidate workflow originated in a literature review of Fe–C–Mn–Al–Si-based
-alloys and related advanced high-strength steels. Candidate lists support
-interpretation; a calculated mass position alone does not establish an ion identity.
+**Iso Surface Reconstruction**, **1D Profile**, and **Crystallography Analysis**
+appear on the home screen as planned tools. They are unavailable in this version.
 
-## Workflow
+## Workflow and project saving
 
 ```text
-EPOS data
-    → candidate exploration and isotope fingerprints
-    → spectrum overlay and candidate review
-    → range definition and assignment
-    → isotope-overlap analysis
-    → candidate, range, and analysis exports
+EPOS → candidate/isotope review → ranges → background
+     → isotope deconvolution → composition and 3D comparison → exports
 ```
 
-The tools exchange project JSON files that preserve spectrum information,
-candidate selections, and range definitions. Save your project and keep any
-associated backups alongside it. Consult [the user guide](docs/USER_GUIDE.md)
-before interpreting shared ranges or fitted compositions.
+The modules share a master JSON, typically `<filename>_APTpy.json`.
+Changes merge under an operating-system file lock and are saved by atomic replacement,
+preserving other modules' data. A small `.save-lock` file may remain next to a
+project; it is not an analysis backup. Keep your own backup before editing.
 
-## Relationship to APAV
+Read the [user guide](docs/USER_GUIDE.md) and [scientific notes](docs/SCIENTIFIC_NOTES.md).
 
-APTpy is an independent companion project built on
-[APAV](https://gitlab.com/jesseds/apav), and is not an official APAV interface.
-Its motivation follows the APAV FAQ discussion of a GUI existing alongside APAV
-as a Python library. APAV supports EPOS handling and isotope calculations used in
-this toolbox; APTpy adds graphical workflows and its own analysis logic.
+## Installation
 
-The isotope-overlap model is custom APTpy code using APAV and SciPy. It is not an
-APAV built-in algorithm. Please acknowledge and cite APAV separately when used.
+The supplied app is an **Apple Silicon macOS** executable. Metadata declares macOS 12
+or later; compatibility across OS versions has not been established here.
+**Python and its packages are external, not bundled.**
 
-## Getting started
+| Runtime | Interpreter expected by the app |
+| --- | --- |
+| Native host, candidate, ranging | `/opt/anaconda3/bin/python3` |
+| Background, isotope analysis, reconstruction | `/opt/anaconda3/envs/xrd_env/bin/python` |
 
-### Main macOS application
+This is a developer-configured app, not yet a portable installer. Installing into
+an unrelated virtual environment does not change those paths.
 
-The prepared distribution contains `APTpy V1.0.0.app`. Download the ZIP from the
-repository's Releases page once a release is published, extract it, and open the app.
-
-**Current distribution requirements:**
-
-- Apple Silicon Mac: the supplied native executable is `arm64`.
-- macOS 12 or later is declared in the app metadata; a clean-machine compatibility
-  test has not been performed for this repository preparation.
-- An external Python installation with the required packages. Python is not
-  bundled in the supplied app.
-
-The supplied launcher currently expects `/opt/anaconda3/bin/python3` for the
-candidate and range modules and `/opt/anaconda3/envs/xrd_env/bin/python` for isotope
-analysis. Consequently, the app is not yet a portable, self-contained installer.
-See [installation notes](docs/INSTALLATION.md) for source-based use and known limits.
-
-### Python source
-
-The available Python, notebook, HTML, and template resources are in `source/`.
-The two web modules use macOS file dialogs. Source-based use has not been verified
-on Windows or Linux.
+For source-based use, start with:
 
 ```bash
 python3 -m venv .venv
@@ -84,107 +62,101 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Start the candidate interface:
+See [INSTALLATION.md](docs/INSTALLATION.md) for individual module commands.
+The Swift launcher sources are now included. Build a separate app copy with:
 
 ```bash
-JUPYTER_PATH="$PWD/source/candidate/jupyter" python -m voila "source/candidate/1- APTpy-Spectrum Analyser-V1.0.2.ipynb"
+bash scripts/build_macos.sh
 ```
 
-Start the range editor or isotope interface in a separate terminal:
+See [BUILDING.md](docs/BUILDING.md). Building does not install Python or remove the
+interpreter requirements. Developer ID signing/notarization is not claimed.
 
-```bash
-python source/ranges/server.py
-```
+## Source and downloads
 
-```bash
-python source/isotope/server.py
-```
-
-These commands launch the individual interfaces, not the integrated native window.
-The native launcher source was not present in the supplied app bundle and is not
-included here; the native executable cannot currently be rebuilt from this folder.
-
-## Example projects
-
-Two [example project snapshots from dataset 865](examples/865/README.md) are
-included: a candidate-stage project and a ranged project with 51 integration
-ranges. Both contain a cached experimental mass spectrum and 26 selected ions.
-Raw EPOS data are not included. Copy an example to a working folder before editing.
-
-## Repository layout
+Repository: [APTpy/APTpy](https://github.com/APTpy/APTpy).
+Application archives belong in [GitHub Releases](https://github.com/APTpy/APTpy/releases).
+A prepared V1.0.80 ZIP remains local until attached to a published release.
+The automatic GitHub source ZIP is not the app download.
 
 ```text
-source/           Python, notebook, HTML, and template resources copied from the app
-assets/           Project logo
-examples/865/     Candidate-stage and ranged example project JSON files
-docs/             Installation, usage, and publishing notes
-distribution/     Local app and release ZIP; excluded from Git tracking
-README.md         Project overview
-LICENSE           GNU GPL version 3 license text
-CITATION.cff      Toolbox citation metadata
-requirements.txt Direct Python dependencies; not a locked environment
-CHANGELOG.md      Integrated toolbox release history
-CONTRIBUTING.md   Reporting issues and contributing
-THIRD_PARTY.md    Attribution and dependency notes
+source/                 Python, Swift, notebook, HTML, and UI resources
+source/candidate/       Candidates, spectra, and mass-axis calibration
+source/ranges/          Range editor and exports
+source/background/      General/local background and APAV adapter
+source/isotope/         Overlap solvers, uncertainty, and composition
+source/reconstruction/  EPOS position visualization and spatial assignment
+packaging/macos/        Application metadata
+scripts/                Native build helper
+docs/                   Installation, workflow, science, and verification
+examples/865/           Earlier candidate-stage and ranged projects
+distribution/           Local app archives, ignored by Git
 ```
 
-## Scientific limitations
+## Examples
 
-Review candidate identities, integration boundaries, and isotope patterns against
-the experimental spectrum and relevant literature. Overlapping peaks can have
-multiple plausible explanations.
+[Dataset 865](examples/865/README.md) contains a cached spectrum, 26 selected ions,
+and a ranged snapshot with 51 windows. These are retained earlier examples, not
+newly validated V1.0.80 reference results. **Raw EPOS is not included.**
+Current isotope analysis and 3D visualization require the matching EPOS;
+cached spectra do not supply exact event counts or XYZ. Copy examples before editing.
 
-Isotope fitting assumes the selected species, fixed isotope fingerprints, and the
-model's capture-efficiency and background assumptions. Results are conditional on
-those choices. Cached histogram counts are approximate at integration boundaries;
-event-level EPOS counts should be preferred when available. The method does not
-identify individual detected events.
+## Relationship to APAV
 
-RRNG can preserve unresolved shared ranges. RNG export requires a resolved
-composition for every exported range. Compatibility with every commercial APT
-software version has not been established.
+The motivation follows APAV's FAQ discussion of a GUI alongside its Python library.
+APTpy is independent and is not an official APAV interface.
+
+APAV supplies EPOS/isotope functionality and the local background API.
+APTpy supplies its graphical workflow, persistence, custom overlap solvers, and
+spatial-assignment logic, using SciPy and other Python libraries.
+The custom overlap and local spatial methods are not APAV built-in solvers.
+
+## Interpretation and verification
+
+Candidate positions do not establish identities. Review assignments, integration
+windows, background choices, experimental conditions, and fit diagnostics.
+Intervals are conditional on model inputs; they do not represent total uncertainty.
+
+Random or local spatial assignment does not prove individual event identity.
+The 3D module visualizes coordinates already stored in EPOS rather than
+reconstructing positions from raw time of flight.
+
+[VALIDATION.md](docs/VALIDATION.md) records checks performed for this update.
+Historical checks in module notes do not imply independent validation of all
+V1.0.80 workflows.
 
 ## Acknowledgment and citation
 
-If APTpy contributes to your research, please cite the specific toolbox release
-used and acknowledge its developer, **Roohallah Surki Aliabad**.
-
-Suggested acknowledgment:
+Please cite the version used and acknowledge **Roohallah Surki Aliabad**.
 
 > The authors acknowledge Roohallah Surki Aliabad for developing APTpy, a graphical
-> Python toolbox for candidate-ion exploration, range-file creation, and
-> isotope-overlap analysis in atom-probe tomography, built on APAV.
+> Python toolbox for candidate exploration, ranging, background modelling,
+> isotope-overlap analysis, and visualization of atom-probe tomography data, built on APAV.
 
-Until a DOI is assigned to the integrated toolbox, a repository citation can use:
+Suggested citation:
 
-> Aliabad, R. S. (2026). *APTpy* (Version 1.0.0) [Computer software].
-> GitHub. <https://github.com/APTpy/APTpy>. Include the access date.
+> Aliabad, R. S. (2026). *APTpy* (Version 1.0.80) [Computer software].
+> GitHub. <https://github.com/APTpy/APTpy>. Include the access date or the DOI of
+> the specific integrated-toolbox release once available.
 
-The earlier, separately archived **Spectrum Analyser v1.0.1** is available at
-[doi:10.5281/zenodo.23296361](https://doi.org/10.5281/zenodo.23296361).
-That DOI refers to the earlier component, not this integrated toolbox release.
+[CITATION.cff](CITATION.cff) provides machine-readable metadata.
+The earlier Spectrum Analyser v1.0.1 DOI,
+[10.5281/zenodo.23296361](https://doi.org/10.5281/zenodo.23296361),
+does not identify the integrated V1.0.80 toolbox.
 
-Please also cite APAV:
+Please cite APAV separately:
 
 > Smith, J. D., & Young, M. L. (2023). APAV: An Open-Source Python Package for Mass
 > Spectrum Analysis in Atom Probe Tomography. *Journal of Open Source Software*,
 > 8(83), 4862. <https://doi.org/10.21105/joss.04862>
 
-## License
+Also cite the relevant ion-assignment literature and scientific methods.
 
-APTpy's own contributions are distributed under the **GNU General Public License
-version 3 or later (GPL-3.0-or-later)**. See [LICENSE](LICENSE).
+## License and contributions
+
 Copyright © 2026 Roohallah Surki Aliabad.
+APTpy's own contributions use **GPL-3.0-or-later**; see [LICENSE](LICENSE).
+Dependencies retain their licenses and notices: [THIRD_PARTY.md](THIRD_PARTY.md).
+Citation requests do not add license restrictions.
 
-Third-party dependencies and resources retain their respective licenses and
-notices; see [THIRD_PARTY.md](THIRD_PARTY.md). Citation requests above are scholarly
-requests and do not add restrictions to the GPL.
-
-## Feedback and development
-
-Feedback, reproducible bug reports, and contributions are welcome. Please describe
-the module, app version, operating system, and steps that produced the issue.
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Future development aims include portable installation, a reproducible native
-build, broader validation, and additional tools under the APTpy umbrella.
+Feedback and contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).

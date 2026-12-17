@@ -12,6 +12,9 @@ __pycache__/
 venv/
 .ipynb_checkpoints/
 .pytest_cache/
+/build/
+*.save-lock
+*.write-lock/
 
 # Distribute the packaged application through GitHub Release assets.
 /distribution/*

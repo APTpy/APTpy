@@ -20,6 +20,12 @@ example demonstrating the effect.
 
 ## Code contributions
 
+The current snapshot is V1.0.80. Preserve project data owned by other modules
+through the shared project store. Include synthetic verification for changes
+to background integration, identifiability, uncertainty, or spatial assignment.
+Keep documentation consistent with available methods and planned tools.
+Native build instructions are in docs/BUILDING.md.
+
 Work on a branch, explain the change, and include appropriate verification.
 Preserve existing attribution and license notices. Contributions intended for
 inclusion in this project are submitted under GPL-3.0-or-later.

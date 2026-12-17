@@ -16,7 +16,7 @@ All file exports get a new filename. Export metadata is stored under range_edito
 
 ## Project backups
 
-The initial .before-ranging.bak is a pre-edit snapshot. The .ranges-backup.json is an independent latest-range backup. If another app removes the range_editor section, reopening restores this backup only when spectrum mass/count arrays match. Keep the backup next to the project. Candidate and checkbox states are retained.
+Ranges and candidate selections are saved together in one master project JSON (`<filename>_APTpy.json` for new projects). Range edits save automatically to this file. No new backup or sidecar files are created. Older `_range file.json` and `.ranges-backup.json` sidecars can still be used to restore ranges if the project lost them and the spectrum matches; saving then stores the restored ranges in the project JSON.
 
 ## Validation
 

@@ -119,7 +119,7 @@ def write_export(project_path, ranges, file_format, mode='ions', volume=0.0, fol
     directory = Path(folder).expanduser().resolve() if folder else project_path.parent
     if not directory.is_dir():
         raise ValueError('Choose an existing output folder.')
-    stem = project_path.name.removesuffix('.apt-project.json').removesuffix('.json') + '_ranges'
+    stem = project_path.name.removesuffix('_APTpy.json').removesuffix('_candidate list.json').removesuffix('.apt-project.json').removesuffix('.json') + '_ranges'
     for index in range(10000):
         suffix = '' if index == 0 else f'_{index+1}'
         target = directory / f'{stem}{suffix}.{file_format}'

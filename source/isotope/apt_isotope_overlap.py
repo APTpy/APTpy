@@ -6,6 +6,9 @@ identities and optional fixed background are assumptions. Shares are conditional
 """
 from pathlib import Path
 import json
+import logging
+import sys
+import types
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize, nnls
@@ -54,6 +57,12 @@ def build_model(project, isotope_source='apav'):
     patterns = []
     for ion in species:
         if isotope_source == 'apav':
+            # APAV 1.4.0 writes a log beside its package at import time. Route
+            # only that logger to Python logging on read-only installations.
+            if 'apav.utils.logging' not in sys.modules:
+                log_module = types.ModuleType('apav.utils.logging')
+                log_module.log = logging.getLogger('apav')
+                sys.modules['apav.utils.logging'] = log_module
             import apav as ap
             series = ap.IsotopeSeries(formula_text(ion['formula']), int(ion['charge']), threshold=0)
             masses, probs = np.array(series.masses), np.array(series.abundances)
@@ -78,8 +87,55 @@ def build_model(project, isotope_source='apav'):
                 A[k, j] = p
             elif p > 1e-5:
                 conflicts.append({'range_number': k+1, 'ion': ion['ion_label'], 'isotope_probability': float(p)})
-    return {'ranges': ranges, 'species': species, 'A': A,
+    return {'ranges': ranges, 'species': species, 'A': A, 'patterns': patterns,
             'excluded_candidate_conflicts': conflicts, 'isotope_source': isotope_source}
+
+
+def background_for_ranges(project, model):
+    """Integrate saved per-bin general + accepted local fits over exact range edges.
+
+    General values are total background counts per bin. Local values are
+    signed adjustments to that baseline; a partial boundary bin contributes
+    the fraction of its width lying within the range.
+    """
+    saved = project.get('background_analysis') or {}
+    cache = project.get('spectrum_cache') or {}
+    x = np.asarray(cache.get('mass', []), dtype=float)
+    general = np.asarray(saved.get('background_counts', []), dtype=float)
+    if not saved.get('parameters') or len(x) < 2 or general.shape != x.shape:
+        raise ValueError('Fit and save the general background before running isotope deconvolution.')
+    width = float(cache.get('bin_width', np.median(np.diff(x))))
+    if not np.isfinite(width) or width <= 0 or not np.all(np.isfinite(general)) or np.any(general < 0):
+        raise ValueError('Saved general background is invalid. Fit it again.')
+    if not np.allclose(np.diff(x), width, rtol=1e-4, atol=1e-8):
+        raise ValueError('The cached mass bins are not uniformly spaced; background integration needs review.')
+    local = np.zeros_like(general)
+    ranges_by_id = {r.get('id'):r for r in model['ranges'] if r.get('id')}
+    used = set()
+    for fit in saved.get('local_fits', []):
+        curve = np.asarray(fit.get('local_background_counts', []), dtype=float)
+        if curve.shape != x.shape or not np.isfinite(curve).all():
+            raise ValueError('A saved local background curve does not match the current spectrum.')
+        for target in fit.get('targets', []):
+            current = ranges_by_id.get(target.get('range_id'))
+            if current is None:
+                raise ValueError('A local background refers to an edited or missing range. Refit that local background.')
+            key = current['id']
+            if (key in used or abs(float(target['lower_mz'])-current['lower_mz']) > 1e-7
+                    or abs(float(target['upper_mz'])-current['upper_mz']) > 1e-7):
+                raise ValueError('A local background no longer matches a unique current range. Refit it.')
+            used.add(key)
+            mask = (x + width/2 > current['lower_mz']) & (x - width/2 < current['upper_mz'])
+            local[mask] += curve[mask]
+    final_background = general + local
+    if not np.isfinite(final_background).all() or np.any(final_background < -1e-8):
+        raise ValueError('The combined general and local background is negative or invalid in at least one bin. Review the manual local level.')
+    def integrate(curve, lo, hi):
+        weight = np.maximum(0., np.minimum(x+width/2, hi)-np.maximum(x-width/2, lo))/width
+        return float(np.dot(weight, curve))
+    rows = [{'range_id':r.get('id'), 'general':integrate(general, r['lower_mz'], r['upper_mz']),
+             'local':integrate(local, r['lower_mz'], r['upper_mz'])} for r in model['ranges']]
+    return np.array([integrate(final_background, r['lower_mz'], r['upper_mz']) for r in model['ranges']]), rows
 
 
 def count_ranges(model, project=None, epos_path=None, mass=None, chunk_size=1_000_000):
@@ -168,14 +224,14 @@ def components(A):
 
 
 def analyse(project, isotope_source='apav', epos_path=None, mass=None, counts=None,
-            background_counts=None, bootstrap=100, seed=865):
+            background_counts=None, bootstrap=100, seed=865, model=None):
     """Return conditional peak shares plus diagnostics. No input files are changed.
 
     Bootstrap intervals include Poisson counting error at fixed background, candidate
     set and natural isotope ratios; they do NOT include systematic uncertainty.
     Poor-fit groups are explicitly marked. Rank-deficient groups get no fitted shares.
     """
-    model = build_model(project, isotope_source)
+    model = build_model(project, isotope_source) if model is None else model
     A = model['A']
     if counts is None:
         y, count_source = count_ranges(model, project, epos_path, mass)
@@ -186,6 +242,7 @@ def analyse(project, isotope_source='apav', epos_path=None, mass=None, counts=No
         raise ValueError('Invalid integrated counts/background.')
     rng = np.random.default_rng(seed)
     estimates=[];groups=[];fitted=np.full(len(y),np.nan);species_rows=[]
+    species_trials=np.full((int(bootstrap),A.shape[1]),np.nan)
     for group, (rr, cc) in enumerate(components(A), 1):
         M=A[np.ix_(rr,cc)]; obs=y[rr]; bg=b[rr]
         coverage=M.sum(axis=0)
@@ -197,7 +254,9 @@ def analyse(project, isotope_source='apav', epos_path=None, mass=None, counts=No
             for k in rr:
                 for j in cc:
                     if A[k,j]>0:
-                        estimates.append({'range_number':int(k+1),'ion':model['species'][j]['ion_label'],'status':'not_identifiable','signal_share_percent':np.nan,'allocated_detected_ions':np.nan})
+                        estimates.append({'range_number':int(k+1),'ion':model['species'][j]['ion_label'],
+                                          'ion_formula':model['species'][j]['formula'],'charge':model['species'][j]['charge'],
+                                          'status':'not_identifiable','signal_share_percent':np.nan,'allocated_detected_ions':np.nan})
             continue
         theta,mu=poisson_fit(M,obs,bg);fitted[rr]=mu
         signal=M*theta[None,:];total=signal.sum(axis=1)
@@ -209,24 +268,45 @@ def analyse(project, isotope_source='apav', epos_path=None, mass=None, counts=No
         status='no_redundant_check' if dof<=0 else ('model_misfit' if pvalue<.01 else 'conditional_estimate')
         ratio=np.linalg.svd(M/coverage,compute_uv=False)
         condition=float(ratio[0]/ratio[-1])
+        # London (2019), Appendix B: curvature of the overlap likelihood.
+        # For free Poisson intensities with a fixed additive background, the
+        # expected Fisher matrix is M.T diag(1 / mu) M. It reduces to the
+        # multinomial overlap information after conditioning on total counts
+        # when background is absent and the captured pattern is normalized.
+        information=(M.T/np.maximum(mu,1e-12))@M
+        positive=theta>1e-9
+        covariance=np.full((len(cc),len(cc)),np.nan)
+        if positive.any():
+            active=information[np.ix_(positive,positive)]
+            if np.linalg.matrix_rank(active)==positive.sum():
+                covariance[np.ix_(positive,positive)]=np.linalg.inv(active)
+        se=np.sqrt(np.maximum(np.diag(covariance),0.))
         trials=[];failures=0
-        for _ in range(int(bootstrap)):
+        for trial_index in range(int(bootstrap)):
             try:
                 t,_=poisson_fit(M,rng.poisson(mu),bg)
+                species_trials[trial_index,cc]=t
                 z=M*t[None,:];den=z.sum(axis=1)
                 trials.append(np.divide(z,den[:,None],out=np.full_like(z,np.nan),where=den[:,None]>0))
             except (RuntimeError,ValueError):failures+=1
         intervals=np.nanpercentile(np.array(trials),[2.5,97.5],axis=0)*100 if trials else None
         groups.append({**base,'status':status,'poisson_deviance':deviance,'degrees_of_freedom':dof,
-                       'approx_fit_pvalue':pvalue,'pattern_condition_number':condition,'bootstrap_failures':failures})
+                       'approx_fit_pvalue':pvalue,'pattern_condition_number':condition,'bootstrap_failures':failures,
+                       'london_fisher_condition':float(np.linalg.cond(information)),
+                       'london_covariance_valid':bool(np.isfinite(se).all()),
+                       'london_covariance':covariance.tolist()})
         for col,j in enumerate(cc):
             ion=model['species'][j]
             species_rows.append({'group':group,'ion':ion['ion_label'],'formula':formula_text(ion['formula']),
                                  'charge':ion['charge'],'status':status,'captured_isotope_probability':coverage[col],
-                                 'fitted_full_pattern_ions':theta[col],'allocated_ions_in_windows':allocated[:,col].sum()})
+                                 'fitted_full_pattern_ions':theta[col],'allocated_ions_in_windows':allocated[:,col].sum(),
+                                 'london_ion_se':se[col],
+                                 'london_ion_low95':max(0.,theta[col]-1.96*se[col]) if np.isfinite(se[col]) else np.nan,
+                                 'london_ion_high95':theta[col]+1.96*se[col] if np.isfinite(se[col]) else np.nan})
             for row,k in enumerate(rr):
                 if M[row,col]<=0:continue
                 estimates.append({'range_number':int(k+1),'ion':ion['ion_label'],'formula':formula_text(ion['formula']),
+                                  'ion_formula':ion['formula'],
                                   'charge':ion['charge'],'status':status,'signal_share_percent':100*fraction[row,col],
                                   'share_low95_percent':intervals[0,row,col] if intervals is not None else np.nan,
                                   'share_high95_percent':intervals[1,row,col] if intervals is not None else np.nan,
@@ -251,6 +331,7 @@ def analyse(project, isotope_source='apav', epos_path=None, mass=None, counts=No
     return {'shares':pd.DataFrame(estimates),'range_fit':pd.DataFrame(range_rows),
             'species_fit':pd.DataFrame(species_rows),'group_diagnostics':pd.DataFrame(groups),
             'warnings':warnings,'count_source':count_source,'model':model,
+            'bootstrap_species_samples':species_trials,
             'background_supplied':background_counts is not None}
 
 

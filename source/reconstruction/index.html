@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>APTpy — 3D Atomic Reconstruction</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#18293b;font:13px/1.5 system-ui,-apple-system,sans-serif}
+header{padding:24px 26px 16px;background:#fff;font-size:15px;font-weight:700}main{padding:22px}
+.panel{border:1px solid #dce4eb;border-radius:10px;padding:18px;margin-bottom:18px;background:#fff}
+h2{font-size:13px;margin:0 0 14px}button,select,input{font:inherit}button{background:white;border:1px solid #cbd6df;border-radius:6px;color:#183249;padding:7px 12px;cursor:pointer;margin:0 8px 8px 0}button:hover{background:#e8f2fa}button:disabled{opacity:.5;cursor:default}
+#plot{background:#168a50;border-color:#168a50;color:#fff;font-weight:600}#plot:hover:not(:disabled){background:#11713f}
+label{display:inline-flex;align-items:center;gap:7px;margin:4px 20px 10px 0}select,input[type=number]{border:1px solid #cbd6df;border-radius:6px;padding:5px 8px;color:#183249}input[type=number]{width:110px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pane{border:1px solid #dce4eb;border-radius:8px;padding:12px}.pane label{margin-right:12px}@media(max-width:850px){.panels{grid-template-columns:1fr}}
+.view-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.pane fieldset{margin:8px 0;padding:8px;border:1px solid #e3eaf0;border-radius:6px}.pane fieldset:disabled{opacity:.5}.pane legend{font-weight:600}.pane label{flex-wrap:wrap}fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.5}label.toggle{font-weight:600;cursor:pointer}
+.info{color:#5b6d7b;overflow-wrap:anywhere;margin:4px 0}.error{color:#bc2737}#plot-frame{width:100%;height:760px;border:0;display:none}
+</style>
+<header>APTpy — 3D Atomic Reconstruction</header><main>
+<section class="panel"><h2>1. Load reconstruction and ranges</h2>
+<button id="epos">📂 Load EPOS</button><button id="rrng">📂 Load RRNG</button><button id="json">📂 Load APTpy project JSON</button><button id="load-view">📂 Reopen saved view</button>
+<div class="info" id="epos-path">No EPOS loaded</div><div class="info" id="range-path">No ranges loaded</div>
+<div class="info" id="hint">The project JSON provides saved ranges and may provide the EPOS path. XYZ positions always come from EPOS.</div></section>
+<section class="panel"><h2>2. Compare chosen elements</h2>
+<div class="panels" id="views"></div>
+<button id="add-view" type="button">＋ Add view</button>
+<div class="info">Each view has its own range assignment, saved deconvolution method, element, dots, and Gaussian smoothing settings. Up to 16 views can be shown.</div>
+<button id="plot" disabled>Plot 3D reconstruction</button><button id="save-view" disabled>Save view settings</button><button id="save" disabled>Save interactive HTML</button>
+<div class="info" id="status">Choose an EPOS and a range source. Loading JSON can replace the RRNG range source.</div></section>
+<section class="panel"><h2>Interactive 3D comparison</h2><iframe title="Interactive reconstruction comparison" id="plot-frame"></iframe><div class="info" id="empty">Add views and plot them. Each camera angle can be moved independently; save the view to reopen them later.</div></section>
+</main><script>
+const $=id=>document.getElementById(id);let hasEpos=false,hasRanges=false,sourceKind='',elementsList=[],methodList=[];
+const palette=['#c75460','#167b88','#8361a9','#d28833','#468447','#4669b4','#bd6495','#758249'];
+async function api(url,body={}){const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Editor-Token':'__TOKEN__'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok)throw Error(result.error||'Request failed');return result}
+function showError(error){$('status').className='error';$('status').textContent=error.message}
+function resetPlot(){$('save').disabled=true;$('save-view').disabled=true;$('plot-frame').style.display='none';$('plot-frame').removeAttribute('src');$('empty').style.display='block'}
+function optionList(select,choices,current){select.replaceChildren();for(const item of choices){const option=document.createElement('option');option.value=item.value;option.textContent=item.label;select.appendChild(option)}if(choices.some(item=>item.value===current))select.value=current}
+function refreshCard(card){const assignment=card.querySelector('[data-field="assignment"]');const method=card.querySelector('[data-field="method"]');const element=card.querySelector('[data-field="element"]');const savedMethod=method.value,savedElement=element.value;
+ for(const name of ['probabilistic','local'])assignment.querySelector(`[value="${name}"]`).disabled=sourceKind!=='json';
+ if(sourceKind==='rrng'&&assignment.value!=='range')assignment.value='range';
+ optionList(method,methodList.map(m=>({value:m.id,label:m.title})),savedMethod);
+ optionList(element,elementsList.map(el=>({value:el,label:el})),savedElement);
+ const probability=assignment.value==='probabilistic';method.disabled=!probability||sourceKind!=='json';
+ card.querySelector('.local-settings').disabled=assignment.value!=='local';
+ card.querySelector('.smooth-settings').disabled=card.querySelector('[data-field="mode"]').value!=='concentration';
+ card.querySelector('.dot-settings').disabled=card.querySelector('[data-field="mode"]').value!=='dots';
+ card.querySelector('.remove-view').disabled=$('views').children.length===1;
+}
+function renumber(){[...$('views').children].forEach((card,i)=>{card.querySelector('.view-title').textContent='View '+(i+1);card.querySelector('.remove-view').disabled=$('views').children.length===1})}
+function addView(config={}){if($('views').children.length>=16){showError(new Error('Maximum 16 views.'));return}
+ const index=$('views').children.length,card=document.createElement('div');card.className='pane';
+ card.innerHTML=`<div class="view-heading"><b class="view-title"></b><button type="button" class="remove-view" title="Remove this view">× Remove</button></div>
+ <div><label>Assignment model <select data-field="assignment"><option value="range">Based on range file</option><option value="probabilistic">Random by saved deconvolution shares</option><option value="local">Local spatial deconvolution (London-style MLE)</option></select></label>
+ <label>Saved method <select data-field="method"></select></label></div>
+ <fieldset class="local-settings" disabled><legend>Local MLE neighborhood</legend>
+ <label>Shape <select data-field="neighbor_type"><option value="knn">k nearest neighbors</option><option value="sphere">Sphere radius</option></select></label>
+ <label>Neighbors k <input type="number" data-field="neighbors" min="20" max="2000" step="10"></label>
+ <label>Radius (nm) <input type="number" data-field="radius" min="0.2" max="20" step="0.1"></label>
+ <div class="info">Uses isotope peaks around each shared ion, excluding the ion itself. Local background is not corrected.</div></fieldset>
+ <div><label>Element <select data-field="element"></select></label><label>Colour <input type="color" data-field="color"></label>
+ <label>Display <select data-field="mode"><option value="dots">Atomic dots</option><option value="concentration">Gaussian smoothed concentration</option></select></label></div>
+ <fieldset class="dot-settings"><legend>Atomic dots</legend>
+ <label>Maximum displayed dots <input type="number" data-field="limit" min="100" max="500000" step="1000"></label>
+ <label>Dot size (px) <input type="number" data-field="size" min="0.5" max="8" step="0.5"></label>
+ <label>Opacity <input type="number" data-field="opacity" min="0.05" max="1" step="0.05"></label></fieldset>
+ <fieldset class="smooth-settings"><legend>Gaussian smoothing</legend>
+ <label>Smoothing width σ (nm) <input type="number" data-field="sigma" min="0.2" max="20" step="0.1"></label>
+ <label>Grid voxel width (nm) <input type="number" data-field="voxel" min="0.2" max="10" step="0.1"></label></fieldset>`;
+ $('views').appendChild(card);
+ for(const [field,value] of Object.entries({assignment:'range',method:'',neighbor_type:'knn',neighbors:100,radius:2,element:elementsList[index%Math.max(1,elementsList.length)]||'',color:palette[index%palette.length],mode:'dots',limit:100000,size:1.5,opacity:.7,voxel:2,sigma:1,...config})){
+  const input=card.querySelector(`[data-field="${field}"]`);if(input&&field!=='element'&&field!=='method')input.value=value;
+ }
+ refreshCard(card);
+ for(const field of ['element','method']){const input=card.querySelector(`[data-field="${field}"]`);if(input&&config[field]!=null)input.value=config[field]}
+ card.querySelector('.remove-view').onclick=()=>{card.remove();renumber();resetPlot()};
+ card.addEventListener('change',()=>{refreshCard(card);resetPlot()});card.addEventListener('input',resetPlot);
+ renumber();resetPlot();return card}
+$('add-view').onclick=()=>addView();addView();
+function populate(result){hasEpos=!!result.epos;hasRanges=!!result.range_source;
+ $('epos-path').textContent=result.epos?'EPOS: '+result.epos+(result.event_count!=null?' · '+result.event_count.toLocaleString()+' events':''):'No EPOS loaded · choose the matching reconstruction';
+ $('range-path').textContent=result.range_source?'Ranges: '+result.range_source+' · '+result.range_count+' assigned ranges'+(result.skipped_ranges?' · '+result.skipped_ranges+' unresolved ranges skipped':''):'No ranges loaded';
+ if(result.source_kind){sourceKind=result.source_kind;elementsList=result.elements||[];methodList=result.methods||[]}
+ for(const card of $('views').children)refreshCard(card);
+ $('plot').disabled=!(hasEpos&&hasRanges)}
+async function load(kind){try{let result=await api('/load',{kind});if(result.cancelled)return;populate(result);resetPlot();$('status').className='info';$('status').textContent=hasEpos&&hasRanges?'Configure each view and plot.':'Choose the remaining input file.'}catch(error){showError(error)}}
+for(const kind of ['epos','rrng','json'])$(kind).onclick=()=>load(kind);
+function settings(){return {panels:[...$('views').children].map(card=>Object.fromEntries([...card.querySelectorAll('[data-field]')].map(input=>[input.dataset.field,['limit','size','opacity','voxel','sigma','neighbors','radius'].includes(input.dataset.field)?Number(input.value):input.value])))}}
+function applySettings(s){$('views').replaceChildren();for(const p of s.panels){addView({...p,assignment:p.assignment||s.assignment||'range',method:p.method||s.method||'',limit:p.limit??s.limit??100000,size:p.size??s.size??1.5,opacity:p.opacity??s.opacity??.7,voxel:p.voxel??s.voxel??2,sigma:p.sigma??s.sigma??1})}renumber()}
+function showPlot(result){$('save').disabled=true;$('save-view').disabled=true;$('plot-frame').onload=()=>{$('save').disabled=false;$('save-view').disabled=false};$('plot-frame').style.height=(result.height+20)+'px';$('plot-frame').src='/plot?view='+Date.now();$('plot-frame').style.display='block';$('empty').style.display='none';$('status').className='info';$('status').textContent=result.summary.join(' · ')}
+function capture(){let view=$('plot-frame').contentWindow?.aptpyView||{};return {cameras:view.cameras||{},axes:view.axes||{}}}
+$('plot').onclick=async()=>{try{$('plot').disabled=true;$('status').className='info';$('status').textContent='Reading EPOS and preparing '+$('views').children.length+' 3D views…';let result=await api('/plot',{settings:settings()});showPlot(result)}catch(error){showError(error)}finally{$('plot').disabled=!(hasEpos&&hasRanges)}};
+async function save(kind){try{let result=await api(kind,capture());if(!result.cancelled){$('status').className='info';$('status').textContent='Saved: '+result.path}}catch(error){showError(error)}}
+$('save').onclick=()=>save('/save');$('save-view').onclick=()=>save('/save_view');
+$('load-view').onclick=async()=>{try{$('status').className='info';$('status').textContent='Reopening saved view…';let result=await api('/load_view');if(result.cancelled)return;populate(result);applySettings(result.settings);showPlot(result)}catch(error){showError(error)}};
+</script></html>

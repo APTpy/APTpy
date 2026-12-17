@@ -15,7 +15,8 @@ def stop(*args):
 signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
 def start(index,folder,python):
  try:
-  env=os.environ.copy();env['PYTHONUNBUFFERED']='1';env['PYTHONDONTWRITEBYTECODE']='1'
+  env=os.environ.copy();env['PYTHONUNBUFFERED']='1';env['PYTHONDONTWRITEBYTECODE']='1';env['APTPY_RESOURCES']=str(ROOT)
+  env['MPLCONFIGDIR']=str(logs/'matplotlib');(logs/'matplotlib').mkdir(exist_ok=True)
   if index==0:
    with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
    env['JUPYTER_PATH']=str(ROOT/'candidate/jupyter')
@@ -36,8 +37,8 @@ def start(index,folder,python):
    if not url.startswith('http://127.0.0.1:'):raise RuntimeError('Server failed to start; see '+folder+'.log')
   emit(index=index,url=url)
  except Exception as e:emit(index=index,error=str(e))
-for i,folder in enumerate(['candidate','ranges','isotope']):
- python='/opt/anaconda3/envs/xrd_env/bin/python' if i==2 else '/opt/anaconda3/bin/python3'
+for i,folder in enumerate(['candidate','ranges','background','isotope','reconstruction']):
+ python='/opt/anaconda3/envs/xrd_env/bin/python' if i in (2,3,4) else '/opt/anaconda3/bin/python3'
  threading.Thread(target=start,args=(i,folder,python),daemon=True).start()
 try:
  while True:time.sleep(1)
