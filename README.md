@@ -4,6 +4,9 @@
 
 **A graphical Python toolbox for atom-probe tomography data analysis — V1.0.80.**
 
+[Download APTpy](https://github.com/APTpy/APTpy/releases/tag/v1.0.80) ·
+[Example files](examples/865/) · [User guide](docs/USER_GUIDE.md)
+
 APTpy combines candidate exploration, ranging, background modelling, isotope-overlap
 analysis, and visualization of reconstructed atomic positions in a common macOS
 interface. Developed by **Roohallah Surki Aliabad**, it is an independent companion
@@ -89,17 +92,18 @@ source/reconstruction/  EPOS position visualization and spatial assignment
 packaging/macos/        Application metadata
 scripts/                Native build helper
 docs/                   Installation, workflow, science, and verification
-examples/865/           Earlier candidate-stage and ranged projects
+examples/865/           Latest supplied project JSON and RRNG example
 distribution/           Local app archives, ignored by Git
 ```
 
 ## Examples
 
-[Dataset 865](examples/865/README.md) contains a cached spectrum, 26 selected ions,
-and a ranged snapshot with 51 windows. These are retained earlier examples, not
-newly validated V1.0.80 reference results. **Raw EPOS is not included.**
-Current isotope analysis and 3D visualization require the matching EPOS;
-cached spectra do not supply exact event counts or XYZ. Copy examples before editing.
+[Example 865](examples/865/README.md) contains two simply named files:
+`865_APTpy.json` and `865.RRNG`. The project includes the saved spectrum,
+background, and MLE analysis. **The matching `865.epos` will be added later.**
+Raw EPOS is required to rerun isotope analysis or visualize XYZ positions.
+The JSON has 64 ranges; the supplied RRNG has 62, so review their snapshot
+differences before using them interchangeably. Copy the example before editing.
 
 ## Relationship to APAV
 
