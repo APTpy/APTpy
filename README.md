@@ -92,18 +92,17 @@ source/reconstruction/  EPOS position visualization and spatial assignment
 packaging/macos/        Application metadata
 scripts/                Native build helper
 docs/                   Installation, workflow, science, and verification
-examples/865/           Latest supplied project JSON and RRNG example
+examples/865/           Latest supplied project JSON and short instructions
 distribution/           Local app archives, ignored by Git
 ```
 
 ## Examples
 
-[Example 865](examples/865/README.md) contains two simply named files:
-`865_APTpy.json` and `865.RRNG`. The project includes the saved spectrum,
+[Example 865](examples/865/README.md) contains `865_APTpy.json` and short
+instructions. The project includes 64 saved ranges, the spectrum,
 background, and MLE analysis. **The matching `865.epos` will be added later.**
 Raw EPOS is required to rerun isotope analysis or visualize XYZ positions.
-The JSON has 64 ranges; the supplied RRNG has 62, so review their snapshot
-differences before using them interchangeably. Copy the example before editing.
+Copy the example before editing.
 
 ## Relationship to APAV
 
