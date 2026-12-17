@@ -6,6 +6,8 @@ Performed on the developer's Apple Silicon Mac on 2026-12-17.
 
 - Copied resources match the supplied V1.0.80 app by SHA-256 (71 resource files,
   including locally ignored files). No app source logic was changed for this update.
+  A later documentation-only edit corrected the author citation in the notebook;
+  its citation text now differs from that in the preserved supplied-app archive.
 - All Python source and notebook code cells parse successfully; the notebook has
   no saved execution outputs.
 - Application metadata reports 1.0.80; the supplied executable is arm64.

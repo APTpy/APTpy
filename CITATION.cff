@@ -6,8 +6,8 @@ version: "1.0.80"
 date-released: "2026-12-17"
 repository-code: "https://github.com/APTpy/APTpy"
 authors:
-  - family-names: "Aliabad"
-    given-names: "Roohallah Surki"
+  - family-names: "Surki Aliabad"
+    given-names: "Roohallah"
 license: GPL-3.0-or-later
 abstract: >-
   APTpy combines graphical candidate exploration, ranging, background modelling,

@@ -1,5 +1,11 @@
 # Contributing to APTpy
 
+## Author name and citations
+
+The developer's full name is Roohallah Surki Aliabad. Use "Surki Aliabad" as
+the family name and "Roohallah" as the given name in citation metadata.
+The abbreviated citation form is **Surki Aliabad, R.**
+
 Feedback, tests on new datasets, documentation improvements, and code contributions
 are welcome.
 

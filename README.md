@@ -138,7 +138,7 @@ Please cite the version used and acknowledge **Roohallah Surki Aliabad**.
 
 Suggested citation:
 
-> Aliabad, R. S. (2026). *APTpy* (Version 1.0.80) [Computer software].
+> Surki Aliabad, R. (2026). *APTpy* (Version 1.0.80) [Computer software].
 > GitHub. <https://github.com/APTpy/APTpy>. Include the access date or the DOI of
 > the specific integrated-toolbox release once available.
 
