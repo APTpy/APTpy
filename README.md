@@ -1,6 +1,6 @@
 # APTpy
 
-![APTpy logo](assets/aptpy-logo.png)
+<img src="assets/aptpy-logo.png" alt="APTpy logo" width="25%">
 
 **A graphical Python toolbox for atom-probe tomography data analysis — V1.0.80.**
 
